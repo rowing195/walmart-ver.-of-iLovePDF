@@ -49,12 +49,30 @@ if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] Failed to install backend depende
 if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] Failed to install PyInstaller." -ForegroundColor Red; exit 1 }
 
 Write-Host "[4/4] Packaging executable..." -ForegroundColor Cyan
-& $BuildPy -m PyInstaller (Join-Path $Root "WalmartPDF.spec") --noconfirm --clean
+# Conda keeps DLLs its Python needs (ffi.dll and others) in Library\bin, which is
+# only on PATH in an activated conda shell. PyInstaller looks DLLs up through PATH.
+$CondaDlls = Join-Path (& $BuildPy -c "import sys; print(sys.base_prefix)") "Library\bin"
+$OldPath = $env:PATH
+if (Test-Path $CondaDlls) { $env:PATH = "$CondaDlls;$env:PATH" }
+# PyInstaller logs to stderr, which "Stop" would treat as a failure once redirected.
+$ErrorActionPreference = "Continue"
+& $BuildPy -m PyInstaller (Join-Path $Root "WalmartPDF.spec") --noconfirm --clean 2>&1 |
+    ForEach-Object { "$_" } | Tee-Object -Variable PyInstallerLog
+$ErrorActionPreference = "Stop"
+$env:PATH = $OldPath
 if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] PyInstaller failed." -ForegroundColor Red; exit 1 }
 
 $ExePath = Join-Path $Root "dist\WalmartPDF.exe"
 if (-not (Test-Path $ExePath)) {
     Write-Host "[ERROR] Build reported success but $ExePath is missing." -ForegroundColor Red
+    exit 1
+}
+# PyInstaller only warns about DLLs it can't find, but the .exe may then crash on launch.
+$MissingDlls = $PyInstallerLog | Select-String "could not resolve"
+if ($MissingDlls) {
+    Write-Host "[ERROR] PyInstaller could not find these DLLs, so $ExePath was removed:" -ForegroundColor Red
+    $MissingDlls | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+    Remove-Item $ExePath
     exit 1
 }
 $SizeMB = [math]::Round((Get-Item $ExePath).Length / 1MB, 1)
