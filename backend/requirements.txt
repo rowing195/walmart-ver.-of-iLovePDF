@@ -3,4 +3,4 @@ uvicorn[standard]==0.52.0
 pymupdf==1.28.0
 python-multipart==0.0.32
 pydantic==2.13.4
-pillow==12.3.0
+pillow==13.0.0
