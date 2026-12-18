@@ -98,7 +98,15 @@ class PDFService:
 
             if PDFService.is_image_file(file_path):
                 # Convert image to single page PDF
-                img_doc = fitz.open(file_path)
+                with Image.open(file_path) as img:
+                    if img.format == "WEBP":
+                        # PyMuPDF can't read WebP, so hand it over as PNG. Checked by
+                        # content: a WebP may be uploaded under another extension.
+                        png = io.BytesIO()
+                        img.save(png, format="PNG")
+                        img_doc = fitz.open("png", png.getvalue())
+                    else:
+                        img_doc = fitz.open(file_path)
                 pdf_bytes = img_doc.convert_to_pdf()
                 img_doc.close()
                 
