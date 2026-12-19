@@ -7,6 +7,18 @@ from PIL import Image
 
 from app.services.workspace_service import WorkspaceService
 
+_PNG_SUPPORTED_MODES = frozenset({"1", "L", "LA", "P", "RGB", "RGBA", "I;16", "I;16B"})
+
+
+def _ensure_png_compatible(img: Image.Image) -> Image.Image:
+    """Convert modes that Pillow cannot save directly as PNG."""
+    if img.mode in _PNG_SUPPORTED_MODES:
+        return img
+    if img.mode == "La":
+        return img.convert("LA")
+    return img.convert("RGBA" if img.has_transparency_data else "RGB")
+
+
 class PDFService:
     @staticmethod
     def is_image_file(file_path: Path) -> bool:
@@ -57,7 +69,7 @@ class PDFService:
             # Convert image to resized thumbnail PNG
             with Image.open(file_path) as img:
                 img.thumbnail((300, 400))
-                img.save(target_thumbnail_path, format="PNG")
+                _ensure_png_compatible(img).save(target_thumbnail_path, format="PNG")
             return target_thumbnail_path
 
         # Render PDF page thumbnail
@@ -103,7 +115,7 @@ class PDFService:
                         # PyMuPDF can't read WebP, so hand it over as PNG. Checked by
                         # content: a WebP may be uploaded under another extension.
                         png = io.BytesIO()
-                        img.save(png, format="PNG")
+                        _ensure_png_compatible(img).save(png, format="PNG")
                         img_doc = fitz.open("png", png.getvalue())
                     else:
                         img_doc = fitz.open(file_path)
@@ -157,7 +169,7 @@ class PDFService:
                             # PIL rotate counter-clockwise, so negative for clockwise
                             img = img.rotate(-rotation, expand=True)
                         img_byte_arr = io.BytesIO()
-                        img.save(img_byte_arr, format="PNG")
+                        _ensure_png_compatible(img).save(img_byte_arr, format="PNG")
                         img_bytes = img_byte_arr.getvalue()
                 else:
                     src_pdf = fitz.open(file_path)
